@@ -1,0 +1,43 @@
+name: seal-build
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    # The published 1.2.11 jars were built on Windows: text resources, the
+    # embedded pom.xml and pom.properties all carry CRLF line endings.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out with CRLF text files, as on the release machine
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+      # Tests run on Travis (.travis.yml); this job only builds and packs.
+      # release.sh runs `mvn install` and then `mvn deploy` without a clean in
+      # between; the second pass makes maven-bundle-plugin merge the manifest
+      # it already wrote (Originally-Created-By, versioned self-imports).
+      - name: Build logback-core jars (first pass, mirrors release.sh mvn install)
+        run: >-
+          mvn -B -e -V clean install -pl logback-core -am
+          -Dmaven.test.skip.exec=true -Dmaven.javadoc.skip=true
+          -Dgpg.skip=true -Dmaven.source.skip=true
+      - name: Build logback-core jars (second pass, mirrors release.sh mvn deploy)
+        run: >-
+          mvn -B -e install -pl logback-core -am
+          -Dmaven.test.skip.exec=true -Dmaven.javadoc.skip=true
+          -Dgpg.skip=true -Dmaven.source.skip=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: logback-core-jars
+          path: |
+            logback-core/target/logback-core-*.jar
+          if-no-files-found: error

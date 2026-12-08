@@ -1,4 +1,32 @@
 language: java
 notifications:
-  email:
-      - notification@qos.ch
+  email: false
+install: skip
+jobs:
+  include:
+    # Leg 1: the full core/classic/access suite on Temurin 8 (the release JDK).
+    - name: "Temurin 8: logback-core, logback-classic, logback-access tests"
+      env: SEAL_JDK=8
+      script:
+        - mvn -B -e -V clean package -pl logback-core,logback-classic,logback-access -am -Dmaven.javadoc.skip=true -Dgpg.skip=true -Dmaven.source.skip=true -Dsurefire.rerunFailingTestsCount=2
+        - python3 .seal-test-report.py logback-core logback-classic logback-access
+    # Leg 2: logback-core tests on Temurin 11. HardenedObjectInputStream only
+    # installs its ObjectInputFilter when EnvUtil.isJDK9OrHigher(), so that code
+    # path is exercised only on Java 9+. Nothing from this leg is shipped.
+    # Test tooling in this leg's checkout only: mockito 2.7.9 (byte-buddy 1.6)
+    # cannot mock on Java 11 -> 2.23.4; surefire 2.19.1 cannot run on Java 9+
+    # -> 2.22.2 via the pom's maven-surefire-plugin.version property.
+    - name: "Temurin 11: logback-core tests"
+      env: SEAL_JDK=11
+      script:
+        - sed -i 's#<version>2.7.9</version>#<version>2.23.4</version>#' pom.xml
+        - grep -q '<version>2.23.4</version>' pom.xml
+        - mvn -B -e -V clean test -pl logback-core -am -Dmaven-surefire-plugin.version=2.22.2 -Dsurefire.rerunFailingTestsCount=2
+        - python3 .seal-test-report.py logback-core
+before_install:
+  - mkdir -p "$HOME/jdk$SEAL_JDK"
+  - curl -fsSL "https://api.adoptium.net/v3/binary/latest/$SEAL_JDK/ga/linux/x64/jdk/hotspot/normal/eclipse" | tar -xz -C "$HOME/jdk$SEAL_JDK" --strip-components=1
+  - export JAVA_HOME="$HOME/jdk$SEAL_JDK"
+  - export PATH="$JAVA_HOME/bin:$PATH"
+  - java -version
+  - mvn -version
