@@ -9,7 +9,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InvalidClassException;
 import java.io.ObjectOutputStream;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -147,13 +149,58 @@ public class HardenedObjectInputStreamTest {
         assertReadIsRejected("java.util.HashSet");
     }
 
-    // classes in sub-packages of java.lang, e.g. java.lang.reflect, are not authorized
+    // proxy class descriptors are rejected in resolveProxyClass, before the
+    // interfaces they name or the java.lang.reflect.Proxy super class are resolved
     @Test
     public void reflectionProxyIsRejected() throws Exception {
-        Object annotationProxy = HardenedObjectInputStreamTest.class.getMethod("smoke").getAnnotation(Test.class);
+        Object annotationProxy = annotationProxy();
 
-        assertRejected(annotationProxy, "java.lang.reflect.Proxy");
-        statusChecker.assertContainsMatch(Status.ERROR, "Unauthorized deserialization attempt for class \\[java.lang.reflect.Proxy\\]");
+        assertRejected(annotationProxy, proxyInterfaceNames(annotationProxy));
+        assertEquals(0, statusChecker.matchCount("Unauthorized deserialization attempt for class"));
+    }
+
+    // proxies must be rejected even if the whitelist admits every class
+    // referenced by the serialized proxy (whitelist bypass through proxy classes)
+    @Test
+    public void reflectionProxyIsRejectedEvenIfAllReferencedClassesAreWhitelisted() throws Exception {
+        Object annotationProxy = annotationProxy();
+        writeObject(oos, annotationProxy);
+
+        List<String> permissiveWhitelist = new ArrayList<String>();
+        permissiveWhitelist.add(Innocent.class.getName());
+        permissiveWhitelist.add(Proxy.class.getName());
+        permissiveWhitelist.add(Proxy.getInvocationHandler(annotationProxy).getClass().getName());
+        permissiveWhitelist.add(Test.class.getName());
+        permissiveWhitelist.add(Test.None.class.getName());
+
+        inputStream = new HardenedObjectInputStream(context, new ByteArrayInputStream(bos.toByteArray()), permissiveWhitelist);
+        assertReadIsRejected(proxyInterfaceNames(annotationProxy));
+    }
+
+    // proxies nested in authorized containers are rejected as well
+    @Test
+    public void reflectionProxyNestedInWhitelistedMapIsRejected() throws Exception {
+        Object annotationProxy = annotationProxy();
+        HashMap<String, Object> map = new HashMap<String, Object>();
+        map.put("key", annotationProxy);
+
+        assertRejected(map, proxyInterfaceNames(annotationProxy));
+        assertEquals(0, statusChecker.matchCount("Unauthorized deserialization attempt for class"));
+    }
+
+    private Object annotationProxy() throws NoSuchMethodException {
+        Object annotationProxy = HardenedObjectInputStreamTest.class.getMethod("smoke").getAnnotation(Test.class);
+        assertTrue(Proxy.isProxyClass(annotationProxy.getClass()));
+        return annotationProxy;
+    }
+
+    private String proxyInterfaceNames(Object proxy) {
+        Class<?>[] interfaces = proxy.getClass().getInterfaces();
+        String[] interfaceNames = new String[interfaces.length];
+        for (int i = 0; i < interfaces.length; i++) {
+            interfaceNames[i] = interfaces[i].getName();
+        }
+        return Arrays.toString(interfaceNames);
     }
 
     @Test
