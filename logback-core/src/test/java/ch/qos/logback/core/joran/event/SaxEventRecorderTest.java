@@ -15,18 +15,26 @@ package ch.qos.logback.core.joran.event;
 
 import static org.junit.Assert.*;
 
+import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
 
 import ch.qos.logback.core.status.StatusChecker;
+import ch.qos.logback.core.util.StatusPrinter;
 import org.junit.Test;
 import org.xml.sax.Attributes;
 
 import ch.qos.logback.core.Context;
 import ch.qos.logback.core.ContextBase;
+import ch.qos.logback.core.joran.spi.JoranException;
 import ch.qos.logback.core.status.Status;
 import ch.qos.logback.core.status.StatusManager;
 import ch.qos.logback.core.util.CoreTestConstants;
@@ -66,6 +74,68 @@ public class SaxEventRecorderTest {
         assertTrue(statusChecker.getHighestLevel(0) == Status.INFO);
         // dump(seList);
         assertEquals(11, seList.size());
+    }
+
+    @Test(timeout = 500)
+    public void testEventSSRF() throws Exception {
+        try {
+            List<SaxEvent> seList = doTest("event-ssrf.xml");
+            assertTrue(statusChecker.getHighestLevel(0) == Status.WARN);
+            statusChecker.assertContainsMatch(Status.WARN, "Document Type Declaration");
+            assertEquals(11, seList.size());
+        } finally {
+            StatusPrinter.print(context);
+        }
+    }
+
+    @Test(timeout = 5000)
+    public void doctypeWithExternalSystemReferenceIsNotFetched() throws Exception {
+        assertNoOutboundRequest("<!DOCTYPE test SYSTEM \"http://127.0.0.1:%d/evil.dtd\">");
+    }
+
+    @Test(timeout = 5000)
+    public void doctypeWithExternalPublicReferenceIsNotFetched() throws Exception {
+        assertNoOutboundRequest("<!DOCTYPE test PUBLIC \"-//EVIL//DTD Test//EN\" \"http://127.0.0.1:%d/evil.dtd\">");
+    }
+
+    private void assertNoOutboundRequest(String doctypeTemplate) throws Exception {
+        final ServerSocket serverSocket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        final AtomicBoolean connected = new AtomicBoolean(false);
+        Thread acceptor = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    while (true) {
+                        Socket socket = serverSocket.accept();
+                        connected.set(true);
+                        socket.close();
+                    }
+                } catch (IOException e) {
+                    // server socket closed
+                }
+            }
+        });
+        acceptor.start();
+
+        String doctype = String.format(doctypeTemplate, serverSocket.getLocalPort());
+        String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n" + doctype + "\n<test><hello name=\"John Doe\">XXX</hello></test>";
+        JoranException joranException = null;
+        List<SaxEvent> seList = null;
+        try {
+            SaxEventRecorder recorder = new SaxEventRecorder(context);
+            recorder.recordEvents(new ByteArrayInputStream(xml.getBytes("UTF-8")));
+            seList = recorder.getSaxEventList();
+        } catch (JoranException je) {
+            joranException = je;
+        } finally {
+            serverSocket.close();
+            acceptor.join(1000);
+            StatusPrinter.print(context);
+        }
+
+        assertFalse("DOCTYPE external reference triggered an outbound request", connected.get());
+        assertNull(joranException);
+        statusChecker.assertContainsMatch(Status.WARN, "Document Type Declaration");
+        assertEquals(5, seList.size());
     }
 
     @Test
