@@ -19,6 +19,7 @@ import java.util.Stack;
 
 import ch.qos.logback.core.joran.action.PropertyAction;
 import ch.qos.logback.core.joran.spi.ElementSelector;
+import ch.qos.logback.core.status.Status;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -72,6 +73,15 @@ public class IfThenElseTest {
     public void tearDown() throws Exception {
         StatusPrinter.printIfErrorsOccured(context);
         System.clearProperty(sysKey);
+    }
+
+    @Test
+    public void ifWithNew() throws JoranException {
+        context.putProperty(ki1, val1);
+        tc.doConfigure(CONDITIONAL_DIR_PREFIX + "ifNew.xml");
+        assertTrue(checker.containsMatch(Status.ERROR, IfAction.NEW_OPERATOR_DISALLOWED_MSG));
+        assertTrue(checker.containsMatch(Status.ERROR, IfAction.NEW_OPERATOR_DISALLOWED_SEE));
+        verifyConfig(new String[] { "BEGIN", "END" });
     }
 
     @Test
