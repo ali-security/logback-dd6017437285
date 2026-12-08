@@ -118,7 +118,11 @@ public class NestedComplexPropertyIA extends ImplicitAction {
                 addInfo("Assuming default type [" + componentClass.getName() + "] for [" + localName + "] property");
             }
 
-            actionData.setNestedComplexProperty(componentClass.newInstance());
+            Class<?> expectedPropertyType = actionData.parentBean.getTypeForComplexProperty(
+                    actionData.getComplexPropertyName(), actionData.getAggregationType());
+            Object nestedComplexProperty = OptionHelper.instantiateClassWithSuperclassRestriction(
+                    componentClass, expectedPropertyType);
+            actionData.setNestedComplexProperty(nestedComplexProperty);
 
             // pass along the repository
             if (actionData.getNestedComplexProperty() instanceof ContextAware) {
