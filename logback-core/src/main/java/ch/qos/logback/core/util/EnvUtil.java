@@ -52,6 +52,36 @@ public class EnvUtil {
         return isJDK_N_OrHigher(7);
     }
 
+    static public boolean isJDK9OrHigher() {
+        String javaVersion = System.getProperty("java.version");
+        if (javaVersion == null) {
+            return false;
+        }
+        return isJavaVersion9OrHigher(javaVersion);
+    }
+
+    static boolean isJavaVersion9OrHigher(String javaVersion) {
+        // Java 9+ reports e.g. "9", "9.0.1", "11.0.2". Java 8 and below report "1.8.0_xxx" etc.
+        if (javaVersion.startsWith("1.")) {
+            return false;
+        }
+        int firstDot = javaVersion.indexOf('.');
+        int firstDash = javaVersion.indexOf('-');
+        int end = javaVersion.length();
+        if (firstDot >= 0) {
+            end = firstDot;
+        }
+        if (firstDash >= 0 && firstDash < end) {
+            end = firstDash;
+        }
+        try {
+            int major = Integer.parseInt(javaVersion.substring(0, end));
+            return major >= 9;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     static public boolean isJaninoAvailable() {
         ClassLoader classLoader = EnvUtil.class.getClassLoader();
         try {
