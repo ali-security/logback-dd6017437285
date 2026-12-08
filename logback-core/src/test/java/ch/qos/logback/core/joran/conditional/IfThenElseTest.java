@@ -75,71 +75,92 @@ public class IfThenElseTest {
         System.clearProperty(sysKey);
     }
 
+    // CVE-2026-13006: Janino conditions are refused, so every <if> below logs an error
+    // and neither its <then> nor its <else> branch runs.
+    private void assertRefused() {
+        assertTrue(checker.containsMatch(Status.ERROR, IfAction.JANINO_CONDITION_DISALLOWED_MSG));
+        assertTrue(checker.containsMatch(Status.ERROR, IfAction.JANINO_CONDITION_DISALLOWED_SEE));
+    }
+
     @Test
     public void ifWithNew() throws JoranException {
         context.putProperty(ki1, val1);
         tc.doConfigure(CONDITIONAL_DIR_PREFIX + "ifNew.xml");
-        assertTrue(checker.containsMatch(Status.ERROR, IfAction.NEW_OPERATOR_DISALLOWED_MSG));
-        assertTrue(checker.containsMatch(Status.ERROR, IfAction.NEW_OPERATOR_DISALLOWED_SEE));
+        assertRefused();
+        verifyConfig(new String[] { "BEGIN", "END" });
+    }
+
+    // CVE-2026-13006: 'new' spelled with a unicode escape slipped past the 'new ' check
+    @Test
+    public void ifWithNewSlashU() throws JoranException {
+        context.putProperty(ki1, val1);
+        tc.doConfigure(CONDITIONAL_DIR_PREFIX + "ifNewSlashU.xml");
+        verifyConfig(new String[] { "BEGIN", "END" });
+        assertRefused();
+    }
+
+    // CVE-2026-13006: a tab after 'new' slipped past the 'new ' check
+    @Test
+    public void ifWithNewTab() throws JoranException {
+        context.putProperty(ki1, val1);
+        tc.doConfigure(CONDITIONAL_DIR_PREFIX + "ifNewTab.xml");
+        verifyConfig(new String[] { "BEGIN", "END" });
+        assertRefused();
+    }
+
+    // CVE-2026-13006: static method calls (e.g. InitialContext.doLookup) need no 'new' at all
+    @Test
+    public void ifWithStaticCall() throws JoranException {
+        assertNull(System.getProperty(sysKey));
+        tc.doConfigure(CONDITIONAL_DIR_PREFIX + "ifStaticCall.xml");
+        assertNull(System.getProperty(sysKey));
+        verifyConfig(new String[] { "BEGIN", "END" });
+        assertRefused();
+    }
+
+    @Test
+    public void whenContextPropertyIsSet_NoBranchIsEvaluated() throws JoranException {
+        context.putProperty(ki1, val1);
+        tc.doConfigure(CONDITIONAL_DIR_PREFIX + "if0.xml");
+        assertRefused();
         verifyConfig(new String[] { "BEGIN", "END" });
     }
 
     @Test
-    public void whenContextPropertyIsSet_IfThenBranchIsEvaluated() throws JoranException {
-        context.putProperty(ki1, val1);
-        tc.doConfigure(CONDITIONAL_DIR_PREFIX + "if0.xml");
-        verifyConfig(new String[] { "BEGIN", "a", "END" });
-    }
-
-    @Test
-    public void whenLocalPropertyIsSet_IfThenBranchIsEvaluated() throws JoranException {
+    public void whenLocalPropertyIsSet_NoBranchIsEvaluated() throws JoranException {
         tc.doConfigure(CONDITIONAL_DIR_PREFIX + "if_localProperty.xml");
-        verifyConfig(new String[] { "BEGIN", "a", "END" });
+        assertRefused();
+        verifyConfig(new String[] { "BEGIN", "END" });
     }
 
     @Test
-    public void whenNoPropertyIsDefined_ElseBranchIsEvaluated() throws JoranException {
+    public void whenNoPropertyIsDefined_ElseBranchIsNotEvaluated() throws JoranException {
         tc.doConfigure(CONDITIONAL_DIR_PREFIX + "if0.xml");
-        verifyConfig(new String[] { "BEGIN", "b", "END" });
+        assertRefused();
+        verifyConfig(new String[] { "BEGIN", "END" });
     }
 
     @Test
-    public void whenContextPropertyIsSet_IfThenBranchIsEvaluated_NO_ELSE_DEFINED() throws JoranException {
+    public void whenContextPropertyIsSet_NO_ELSE_DEFINED_NoBranchIsEvaluated() throws JoranException {
         context.putProperty(ki1, val1);
         tc.doConfigure(CONDITIONAL_DIR_PREFIX + "ifWithoutElse.xml");
-        verifyConfig(new String[] { "BEGIN", "a", "END" });
-    }
-
-    @Test
-    public void whenNoPropertyIsDefined_IfThenBranchIsNotEvaluated_NO_ELSE_DEFINED() throws JoranException {
-        tc.doConfigure(CONDITIONAL_DIR_PREFIX + "ifWithoutElse.xml");
+        assertRefused();
         verifyConfig(new String[] { "BEGIN", "END" });
-        assertTrue(checker.isErrorFree(0));
     }
 
     @Test
-    public void nestedIf() throws JoranException {
+    public void nestedIf_OuterIsRefusedAndInnerNeverRuns() throws JoranException {
         tc.doConfigure(CONDITIONAL_DIR_PREFIX + "nestedIf.xml");
-        verifyConfig(new String[] { "BEGIN", "a", "c", "END" });
-        assertTrue(checker.isErrorFree(0));
+        assertRefused();
+        verifyConfig(new String[] { "BEGIN", "END" });
     }
 
     @Test
-    public void useNonExistenceOfSystemPropertyToDefineAContextProperty() throws JoranException {
+    public void systemPropertyConditionNoLongerDefinesAContextProperty() throws JoranException {
         assertNull(System.getProperty(sysKey));
         assertNull(context.getProperty(dynaKey));
         tc.doConfigure(CONDITIONAL_DIR_PREFIX + "ifSystem.xml");
-        System.out.println(dynaKey + "=" + context.getProperty(dynaKey));
-        assertNotNull(context.getProperty(dynaKey));
-    }
-
-    @Test
-    public void noContextPropertyShouldBeDefinedIfSystemPropertyExists() throws JoranException {
-        System.setProperty(sysKey, "a");
-        assertNull(context.getProperty(dynaKey));
-        System.out.println("before " + dynaKey + "=" + context.getProperty(dynaKey));
-        tc.doConfigure(CONDITIONAL_DIR_PREFIX + "ifSystem.xml");
-        System.out.println(dynaKey + "=" + context.getProperty(dynaKey));
+        assertRefused();
         assertNull(context.getProperty(dynaKey));
     }
 

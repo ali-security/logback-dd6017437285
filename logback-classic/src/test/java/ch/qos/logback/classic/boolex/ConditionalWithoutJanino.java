@@ -51,7 +51,8 @@ public class ConditionalWithoutJanino {
         configure(configFile);
         StatusPrinter.print(loggerContext);
         StatusChecker checker = new StatusChecker(loggerContext);
-        checker.assertContainsMatch(IfAction.MISSING_JANINO_MSG);
+        // CVE-2026-13006: <if> is refused before Janino is looked up.
+        checker.assertContainsMatch(IfAction.JANINO_CONDITION_DISALLOWED_MSG);
 
         assertSame(Level.WARN, loggerContext.getLogger("a").getLevel());
         assertSame(Level.WARN, root.getLevel());

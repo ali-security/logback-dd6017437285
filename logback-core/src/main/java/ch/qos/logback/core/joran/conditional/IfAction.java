@@ -36,6 +36,9 @@ public class IfAction extends Action {
     public static final String NEW_OPERATOR_DISALLOWED_MSG = "The 'condition' attribute may not contain the 'new' operator.";
     public static final String NEW_OPERATOR_DISALLOWED_SEE = "See also " + CoreConstants.CODES_URL + "#conditionNew";
 
+    public static final String JANINO_CONDITION_DISALLOWED_MSG = "Janino-based conditions in <if> elements are disabled. Neither the <then> nor the <else> branch is processed.";
+    public static final String JANINO_CONDITION_DISALLOWED_SEE = "See also https://github.com/advisories/GHSA-567r-vvh5-jjr8";
+
     Stack<IfState> stack = new Stack<IfState>();
 
     @Override
@@ -50,39 +53,12 @@ public class IfAction extends Action {
         }
 
         ic.pushObject(this);
-        if (!EnvUtil.isJaninoAvailable()) {
-            addError(MISSING_JANINO_MSG);
-            addError(MISSING_JANINO_SEE);
-            return;
-        }
-
+        // Janino-evaluated conditions run arbitrary code from the configuration file
+        // (CVE-2026-13006). Upstream 1.5.37 removed them; here every <if> is refused and
+        // neither branch is processed.
         state.active = true;
-        Condition condition = null;
-        String conditionAttribute = attributes.getValue(CONDITION_ATTR);
-
-        if (!OptionHelper.isEmpty(conditionAttribute)) {
-            conditionAttribute = OptionHelper.substVars(conditionAttribute, ic, context);
-
-            // do not allow 'new' operator
-            if (hasNew(conditionAttribute)) {
-                addError(NEW_OPERATOR_DISALLOWED_MSG);
-                addError(NEW_OPERATOR_DISALLOWED_SEE);
-                return;
-            }
-
-            PropertyEvalScriptBuilder pesb = new PropertyEvalScriptBuilder(ic);
-            pesb.setContext(context);
-            try {
-                condition = pesb.build(conditionAttribute);
-            } catch (Exception e) {
-                addError("Failed to parse condition [" + conditionAttribute + "]", e);
-            }
-
-            if (condition != null) {
-                state.boolResult = condition.evaluate();
-            }
-
-        }
+        addError(JANINO_CONDITION_DISALLOWED_MSG);
+        addError(JANINO_CONDITION_DISALLOWED_SEE);
     }
 
     @Override

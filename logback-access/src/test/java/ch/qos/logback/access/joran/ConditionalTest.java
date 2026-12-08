@@ -16,8 +16,10 @@ package ch.qos.logback.access.joran;
 import ch.qos.logback.access.AccessTestConstants;
 import ch.qos.logback.access.spi.AccessContext;
 import ch.qos.logback.core.ConsoleAppender;
+import ch.qos.logback.core.joran.conditional.IfAction;
 import ch.qos.logback.core.joran.spi.JoranException;
 import ch.qos.logback.core.read.ListAppender;
+import ch.qos.logback.core.status.Status;
 import ch.qos.logback.core.status.StatusChecker;
 import ch.qos.logback.core.testUtil.RandomUtil;
 import ch.qos.logback.core.util.CoreTestConstants;
@@ -60,12 +62,17 @@ public class ConditionalTest {
         jc.doConfigure(file);
     }
 
+    // CVE-2026-13006: Janino conditions are refused, so neither branch of <if> runs.
+    private void assertRefused() {
+        assertTrue(checker.containsMatch(Status.ERROR, IfAction.JANINO_CONDITION_DISALLOWED_MSG));
+    }
+
     @Test
     public void conditionalConsoleApp_IF_THEN_True() throws JoranException, UnknownHostException {
         configure(AccessTestConstants.TEST_DIR_PREFIX + "input/joran/conditional/conditionalConsole.xml");
         ConsoleAppender consoleAppender = (ConsoleAppender) context.getAppender("CON");
-        assertNotNull(consoleAppender);
-        assertTrue(checker.isErrorFree(0));
+        assertNull(consoleAppender);
+        assertRefused();
     }
 
     @Test
@@ -75,9 +82,7 @@ public class ConditionalTest {
 
         ConsoleAppender consoleAppender = (ConsoleAppender) context.getAppender("CON");
         assertNull(consoleAppender);
-
-        StatusChecker checker = new StatusChecker(context);
-        assertTrue(checker.isErrorFree(0));
+        assertRefused();
     }
 
     @Test
@@ -87,7 +92,7 @@ public class ConditionalTest {
         assertNull(consoleAppender);
 
         ListAppender listAppender = (ListAppender) context.getAppender("LIST");
-        assertNotNull(listAppender);
-        assertTrue(checker.isErrorFree(0));
+        assertNull(listAppender);
+        assertRefused();
     }
 }

@@ -31,6 +31,7 @@ import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.joran.JoranConfigurator;
 import ch.qos.logback.core.ConsoleAppender;
 import ch.qos.logback.core.FileAppender;
+import ch.qos.logback.core.joran.conditional.IfAction;
 import ch.qos.logback.core.joran.spi.JoranException;
 import ch.qos.logback.core.read.ListAppender;
 import ch.qos.logback.core.status.StatusChecker;
@@ -64,11 +65,16 @@ public class ConditionalTest {
     }
 
     @SuppressWarnings("rawtypes")
+    // CVE-2026-13006: Janino conditions are refused, so neither branch of <if> runs and
+    // only the appenders declared outside it are configured.
+    private void assertRefused() {
+        StatusChecker checker = new StatusChecker(context);
+        checker.assertContainsMatch(IfAction.JANINO_CONDITION_DISALLOWED_MSG);
+    }
+
     @Test
     public void conditionalConsoleApp_IF_THEN_True() throws JoranException, IOException, InterruptedException {
         InetAddress localhost = InetAddress.getLocalHost();
-        System.out.println("In conditionalConsoleApp_IF_THEN_True, canonicalHostName=\"" + localhost.getCanonicalHostName() + "] and hostNmae=\""
-                        + localhost.getHostName() + "\"");
         context.putProperty("aHost", localhost.getHostName());
 
         String configFileAsStr = ClassicTestConstants.JORAN_INPUT_PREFIX + "conditional/conditionalConsoleApp.xml";
@@ -77,9 +83,8 @@ public class ConditionalTest {
         assertNotNull(fileAppender);
 
         ConsoleAppender consoleAppender = (ConsoleAppender) root.getAppender("CON");
-        assertNotNull(consoleAppender);
-        StatusChecker checker = new StatusChecker(context);
-        checker.assertIsErrorFree();
+        assertNull(consoleAppender);
+        assertRefused();
     }
 
     @SuppressWarnings("rawtypes")
@@ -93,8 +98,7 @@ public class ConditionalTest {
 
         ConsoleAppender consoleAppender = (ConsoleAppender) root.getAppender("CON");
         assertNull(consoleAppender);
-        StatusChecker checker = new StatusChecker(context);
-        checker.assertIsErrorFree();
+        assertRefused();
     }
 
     @SuppressWarnings("rawtypes")
@@ -111,11 +115,8 @@ public class ConditionalTest {
         assertNull(consoleAppender);
 
         ListAppender listAppender = (ListAppender) root.getAppender("LIST");
-        assertNotNull(listAppender);
-
-        // StatusPrinter.printIfErrorsOccured(context);
-        StatusChecker checker = new StatusChecker(context);
-        checker.assertIsErrorFree();
+        assertNull(listAppender);
+        assertRefused();
     }
 
     @Test
@@ -125,9 +126,8 @@ public class ConditionalTest {
         configure(configFileAsStr);
 
         ConsoleAppender consoleAppender = (ConsoleAppender) root.getAppender("CON");
-        assertNotNull(consoleAppender);
-        StatusChecker checker = new StatusChecker(context);
-        checker.assertIsErrorFree();
+        assertNull(consoleAppender);
+        assertRefused();
     }
 
     @Test
@@ -138,8 +138,7 @@ public class ConditionalTest {
 
         ConsoleAppender consoleAppender = (ConsoleAppender) root.getAppender("CON");
         assertNull(consoleAppender);
-        StatusChecker checker = new StatusChecker(context);
-        checker.assertIsErrorFree();
+        assertRefused();
     }
 
 }
